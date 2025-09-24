@@ -98,37 +98,74 @@ function getActiveMasterPreview(){
   }
   const row = r.getRow();
 
-  const hdrs = sh.getRange(1,1,1,Math.max(1, sh.getLastColumn())).getValues()[0] || [];
-  const H = {}; hdrs.forEach((h,i)=>{ const k=String(h).trim(); if(k) H[k]=i+1; });
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headerRow = sh.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+  const H = {};
+  headerRow.forEach((h, i) => {
+    const key = String(h || '').trim();
+    if (key) H[key] = i;
+  });
 
-  const getVal  = n => H[n] ? sh.getRange(row, H[n]).getValue() : '';
-  const getRich = n => {
-    if (!H[n]) return '';
-    const rng = sh.getRange(row, H[n]);
-    const rtv = rng.getRichTextValue?.();
-    return rtv?.getLinkUrl?.() || String(rng.getValue() || '');
+  const rowRange = sh.getRange(row, 1, 1, lastCol);
+  const rowValues = rowRange.getValues()[0];
+  const rowDisplay = rowRange.getDisplayValues()[0];
+  let rowRich = [];
+  try {
+    rowRich = rowRange.getRichTextValues()[0] || [];
+  } catch (_) {
+    rowRich = [];
+  }
+
+  const getValue = (name) => (H[name] != null ? rowValues[H[name]] : '');
+  const getDisplay = (name) => (H[name] != null ? rowDisplay[H[name]] : '');
+  const getLinkOrDisplay = (name) => {
+    const idx = H[name];
+    if (idx == null) return '';
+    const rich = rowRich[idx];
+    if (rich && typeof rich.getLinkUrl === 'function') {
+      const link = rich.getLinkUrl();
+      if (link) return link;
+    }
+    const display = rowDisplay[idx];
+    if (display != null && display !== '') return display;
+    const raw = rowValues[idx];
+    return raw != null ? String(raw) : '';
   };
 
-  const brand    = String(getVal('Brand') || '').toUpperCase();
-  const soRaw    = String(getVal('SO#') || '').trim();
-  const so       = soRaw.replace(/^'/,'');
-  const odooUrl  = getRich('Odoo SO URL') || getRich('SO URL') || getRich('Odoo Link');
+  const brandRaw = getValue('Brand');
+  const brand = String(brandRaw || '').toUpperCase();
+  const soRaw = String(getDisplay('SO#') || getValue('SO#') || '').trim();
+  const so = soRaw.replace(/^'/, '');
+  const odooUrl = getLinkOrDisplay('Odoo SO URL') || getLinkOrDisplay('SO URL') || getLinkOrDisplay('Odoo Link');
 
-  const customer = getVal('Customer Name') || getVal('Customer') || getVal('Name');
-  const email    = getVal('EmailLower') || getVal('Email');
-  const phone    = getVal('PhoneNorm')  || getVal('Phone');
-  const linkedAt = H['SO Linked At'] ? getVal('SO Linked At') : '';
+  const customer = getValue('Customer Name') || getValue('Customer') || getValue('Name');
+  const email = getValue('EmailLower') || getValue('Email');
+  const phone = getValue('PhoneNorm') || getValue('Phone');
+  const linkedAtRaw = H['SO Linked At'] != null ? getValue('SO Linked At') : '';
 
-  const hasLinkedSO = !!(so || linkedAt);
+  const hasLinkedSO = !!(so || linkedAtRaw);
   const tz = Session.getScriptTimeZone?.() || 'America/Los_Angeles';
-  const linkedAtDisplay = linkedAt ? Utilities.formatDate(new Date(linkedAt), tz, 'MMM d, yyyy h:mm a z') : '';
+  const linkedAtDisplay = linkedAtRaw instanceof Date && !isNaN(linkedAtRaw)
+    ? Utilities.formatDate(new Date(linkedAtRaw), tz, 'MMM d, yyyy h:mm a z')
+    : (linkedAtRaw ? String(linkedAtRaw) : '');
 
   const masterLink = ss.getUrl() + '#gid=' + sh.getSheetId() + '&range=A' + row;
 
   return {
-    row, sheetId: sh.getSheetId(), headers: H,
-    brand, so, odooUrl, customer, email, phone, masterLink,
-    hasLinkedSO, existingBrand: brand, existingSo: so, existingLinkedAtDisplay: linkedAtDisplay
+    row,
+    sheetId: sh.getSheetId(),
+    headers: H,
+    brand,
+    so,
+    odooUrl,
+    customer,
+    email,
+    phone,
+    masterLink,
+    hasLinkedSO,
+    existingBrand: brand,
+    existingSo: so,
+    existingLinkedAtDisplay: linkedAtDisplay
   };
 }
 
